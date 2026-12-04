@@ -292,6 +292,24 @@ def _refund_rows(text: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
+def _refund_pairs(text: str) -> list[tuple[str, str]]:
+    """Pair each refund condition with the value stated in the table."""
+
+    rows = _refund_rows(text)
+    start = None
+    for index, line in enumerate(rows):
+        if line.lower().startswith("before the first day"):
+            start = index
+            break
+    if start is None:
+        return []
+
+    pairs: list[tuple[str, str]] = []
+    for index in range(start, len(rows) - 1, 2):
+        pairs.append((rows[index], rows[index + 1]))
+    return pairs
+
+
 def _fee_table_rows(text: str) -> list[tuple[str, str, str]]:
     """Parse the fee table into (item, amount, refundable) triples."""
 
@@ -426,13 +444,17 @@ def _answer_refund(
                     break
 
     if condition is None or value is None:
-        # A general refund question: summarise the table without inventing a date.
-        summary = (
-            "The tuition refund depends on when the written withdrawal request "
-            "reaches the Finance Office: 100% minus a Rs 5,000 processing fee "
-            "before classes, 80% in weeks 1-2, 50% in weeks 3-4, 25% in weeks "
-            "5-6, and no refund after week 6."
-        )
+        # A general refund question: summarise the table using only its rows.
+        pairs = _refund_pairs(table.text)
+        if pairs:
+            summary = (
+                "The tuition fee refund depends on when your written withdrawal "
+                "request reaches the Finance Office: "
+                + "; ".join(f"{label}: {amount}" for label, amount in pairs)
+                + "."
+            )
+        else:
+            summary = _strip_clause(table.text)
         return GeneratedAnswer(
             answer=summary,
             sources=_sources([table]),
@@ -540,36 +562,17 @@ def _answer_classification(
     text = chunk.text
     if "distinction" in lowered:
         match = re.search(
-            r"First Class with Distinction\s*-\s*CGPA of\s*([0-9.]+)\s*or more",
-            text,
-            re.I,
-        )
-        if match is None:
-            return None
-        answer = (
-            f"First Class with Distinction requires a CGPA of {match.group(1)} "
-            "or more, every course passed at the first attempt, and the "
-            "programme completed in 4 years."
+            r"(First Class with Distinction\s*-\s*[^;]+)", text, re.I
         )
     elif "second class" in lowered:
-        match = re.search(
-            r"Second Class\s*-\s*CGPA from\s*([0-9.]+)\s*to\s*([0-9.]+)",
-            text,
-            re.I,
-        )
-        if match is None:
-            return None
-        answer = (
-            f"Second Class requires a CGPA from {match.group(1)} to "
-            f"{match.group(2)}."
-        )
+        match = re.search(r"(Second Class\s*-\s*[^;]+)", text, re.I)
     elif "first class" in lowered:
-        match = re.search(
-            r"First Class\s*-\s*CGPA of\s*([0-9.]+)\s*or more", text, re.I
-        )
-        if match is None:
-            return None
-        answer = f"First Class requires a CGPA of {match.group(1)} or more."
+        match = re.search(r"(First Class\s*-\s*[^;]+)", text, re.I)
+    else:
+        match = None
+
+    if match is not None:
+        answer = _clean(match.group(1)).rstrip(".") + "."
     else:
         answer = _strip_clause(text)
 
@@ -628,9 +631,7 @@ def _answer_attendance(
 ) -> GeneratedAnswer | None:
     lowered = question.lower()
     if "condonation" in lowered and not _is_personal_prediction(question):
-        chunk = _find(evidence, "condonation", "70%")
-        if chunk is None:
-            chunk = _find(evidence, "condonation")
+        chunk = _find(evidence, "condonation")
         if chunk is not None:
             return GeneratedAnswer(
                 answer=_strip_clause(chunk.text),
@@ -639,9 +640,9 @@ def _answer_attendance(
                 method="extractive",
             )
     if "detained" in lowered or "detention" in lowered:
-        chunk = _find(evidence, "detained", "70%")
+        chunk = _find(evidence, "detained")
         if chunk is None:
-            chunk = _find(evidence, "detained")
+            chunk = _find(evidence, "detention")
         if chunk is not None:
             return GeneratedAnswer(
                 answer=_strip_clause(chunk.text),
@@ -769,17 +770,30 @@ def _answer_hall(
     lowered = question.lower()
     if not re.search(r"\b(?:hall|enter|seat)\b", lowered):
         return None
-    chunk = _find(evidence, "15 minutes", "hall")
+    chunk = _find(evidence, "minutes before", "hall")
     if chunk is None:
-        chunk = _find(evidence, "30 minutes", "hall")
+        chunk = _find(evidence, "minutes", "hall")
     if chunk is None:
         return None
+
+    before = re.search(
+        r"(\d+)\s+minutes\s+before\s+the\s+start", chunk.text, re.I
+    )
+    after = re.search(
+        r"more than\s+(\d+)\s+minutes\s+after\s+the\s+start", chunk.text, re.I
+    )
+    leave = re.search(r"first\s+(\d+)\s+minutes", chunk.text, re.I)
+    if before and after and leave:
+        answer = (
+            f"Be in your seat {before.group(1)} minutes before the session "
+            f"starts. No student will be allowed into the hall more than "
+            f"{after.group(1)} minutes after the start, and no student may "
+            f"leave during the first {leave.group(1)} minutes."
+        )
+    else:
+        answer = _strip_clause(chunk.text)
     return GeneratedAnswer(
-        answer=(
-            "Be in your seat 15 minutes before the session starts. No student "
-            "will be allowed into the hall more than 30 minutes after the start, "
-            "and no student may leave during the first 60 minutes."
-        ),
+        answer=answer,
         sources=_sources([chunk]),
         dont_know=False,
         method="extractive",
@@ -821,7 +835,9 @@ def _answer_exam_dates(
     lowered = question.lower()
     if not re.search(r"\b(?:when|date|dates)\b", lowered):
         return None
-    chunk = _find(evidence, "december 2026", "examinations")
+    chunk = _find(evidence, "end-semester examinations", "held from")
+    if chunk is None:
+        chunk = _find(evidence, "examinations", "held from")
     if chunk is None:
         return None
     match = re.search(
@@ -867,7 +883,7 @@ def _prediction_decline(
     lowered = question.lower()
     relevant: ResolvedChunk | None = None
     if "condonation" in lowered:
-        relevant = _find(evidence, "condonation", "70%") or _find(evidence, "condonation")
+        relevant = _find(evidence, "condonation")
     elif "detain" in lowered:
         relevant = _find(evidence, "detained") or _find(evidence, "detention")
     elif "pass" in lowered:
