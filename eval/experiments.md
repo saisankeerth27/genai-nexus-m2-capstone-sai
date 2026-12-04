@@ -24,7 +24,7 @@ and tested separately; it is not part of these ablation numbers.
 |---|---:|---:|---:|---:|---:|
 | **Baseline** (lexical, `top_k=6`, resolver, query expansion) | **100.0%** (17/17) | **100.0%** | **100.0%** (3/3) | **100.0%** | **50.0/50** |
 | Retrieval depth reduced to `top_k=3` | 88.2% (15/17) | 100.0% | 100.0% | 100.0% | 46.2/50 |
-| Circular resolver disabled | 82.4% (14/17) | 82.4% | 100.0% | 100.0% | 45.0/50 |
+| Circular resolver disabled | 76.5% (13/17) | 76.5% | 100.0% | 100.0% | 45.0/50 |
 | Query expansion disabled | 94.1% (16/17) | 100.0% | 100.0% | 100.0% | 46.2/50 |
 | Hybrid semantic retrieval (vs lexical baseline) | 100.0% (17/17) | 100.0% | 100.0% | 100.0% | 50.0/50 |
 
@@ -69,14 +69,17 @@ answers compared with using raw retrieved chunks?
 
 | Metric | No resolver | Resolver |
 |---|---:|---:|
-| Independent answer accuracy | 82.4% (14/17) | 100.0% (17/17) |
-| Source accuracy | 82.4% | 100.0% |
+| Independent answer accuracy | 76.5% (13/17) | 100.0% (17/17) |
+| Source accuracy | 76.5% | 100.0% |
 | Official score | 45.0/50 | 50.0/50 |
 
 Failures before:
 
 * **E05:** answered the superseded re-evaluation fee of Rs 750 within 5 working
   days instead of the circular's Rs 1,000 within 7 working days.
+* **E15:** answered the superseded condonation rule (65%-75% attendance,
+  7 days, Rs 500) instead of the circular's 70%-80% rule, 5-working-day
+  deadline, and Rs 1,000 fee.
 * **E20 / S03:** answered the superseded photocopy fee of Rs 300 within 5
   working days instead of Rs 500 within 7 working days.
 * **E19:** answered the current 80% attendance rule for a question explicitly
@@ -84,8 +87,9 @@ Failures before:
 
 **Conclusion:** the resolver is essential for both precedence (new circular
 over old clause) and temporal correctness (a future circular must not answer a
-historical question). The current values and effective dates come from the
-document wording, not hardcoded question-to-answer mappings.
+historical question). It improves independent answer accuracy by 23.5 points
+and the official score by 5.0 points. The current values and effective dates
+come from the document wording, not hardcoded question-to-answer mappings.
 
 ## Experiment 3 - Query expansion
 
