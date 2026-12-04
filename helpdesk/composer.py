@@ -292,11 +292,101 @@ def _refund_rows(text: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
+def _fee_table_rows(text: str) -> list[tuple[str, str, str]]:
+    """Parse the fee table into (item, amount, refundable) triples."""
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    try:
+        index = lines.index("Refundable?") + 1
+    except ValueError:
+        return []
+
+    rows: list[tuple[str, str, str]] = []
+    while index + 2 < len(lines):
+        item, amount, refundable = lines[index : index + 3]
+        if not amount.lower().startswith("rs"):
+            break
+        rows.append((item, amount, refundable))
+        index += 3
+    return rows
+
+
+_FEE_ITEM_ALIASES: tuple[tuple[str, str], ...] = (
+    ("tuition", "tuition fee"),
+    ("examination fee", "examination fee"),
+    ("exam fee", "examination fee"),
+    ("hostel", "hostel room rent"),
+    ("mess", "mess advance"),
+    ("caution", "caution deposit"),
+)
+
+
+def _answer_fee_item(
+    question: str, evidence: Sequence[ResolvedChunk]
+) -> GeneratedAnswer | None:
+    """Answer a direct question about one row of the semester fee table."""
+
+    lowered = question.lower()
+    if not re.search(
+        r"\b(?:how much|cost|amount|fee|fees|charge|deposit|rent|advance)\b",
+        lowered,
+    ):
+        return None
+    # Refund, supplementary and re-evaluation questions are handled elsewhere.
+    if re.search(r"\b(?:refund|refunded|returned|return|back|supplementary|"
+                 r"backlog|re-evaluation|reevaluation|photocopy)\b", lowered):
+        return None
+
+    table = _find(evidence, "fees for each semester")
+    if table is None:
+        table = _find(evidence, "tuition fee", "caution deposit")
+    if table is None:
+        return None
+
+    rows = _fee_table_rows(table.text)
+    if not rows:
+        return None
+
+    target: str | None = None
+    for trigger, item_name in _FEE_ITEM_ALIASES:
+        if re.search(rf"\b{re.escape(trigger)}\b", lowered):
+            target = item_name
+            break
+    if target is None:
+        return None
+
+    for item, amount, refundable in rows:
+        if target not in item.lower():
+            continue
+        label = item.split(" (")[0].lower()
+        answer = f"The {label} is {amount}"
+        if "paid once" in item.lower():
+            answer += " (paid once, at admission)"
+        refund_note = refundable.lower()
+        if refund_note.startswith("yes"):
+            answer += ", and it is refundable."
+        elif refund_note.startswith("in part"):
+            answer += ", and it is partly refundable."
+        elif refund_note == "no":
+            answer += ", and it is not refundable."
+        else:
+            answer += "."
+        return GeneratedAnswer(
+            answer=answer,
+            sources=_sources([table]),
+            dont_know=False,
+            method="extractive",
+        )
+    return None
+
+
 def _answer_refund(
     question: str, evidence: Sequence[ResolvedChunk]
 ) -> GeneratedAnswer | None:
     lowered = question.lower()
     if not re.search(r"\b(?:refund|refunded|withdraw|withdrawal|back)\b", lowered):
+        return None
+    if re.search(r"\b(?:hostel|mess|caution)\b", lowered) and "tuition" not in lowered:
         return None
     table = _find(evidence, "withdraw", "%")
     if table is None:
@@ -431,9 +521,78 @@ def _answer_late_fee(
     )
 
 
+def _answer_classification(
+    question: str, evidence: Sequence[ResolvedChunk]
+) -> GeneratedAnswer | None:
+    lowered = question.lower()
+    if not re.search(
+        r"\b(?:first class|second class|distinction|class of the degree|degree class)\b",
+        lowered,
+    ):
+        return None
+
+    chunk = _find(evidence, "class of the degree")
+    if chunk is None:
+        chunk = _find(evidence, "first class", "cgpa")
+    if chunk is None:
+        return None
+
+    text = chunk.text
+    if "distinction" in lowered:
+        match = re.search(
+            r"First Class with Distinction\s*-\s*CGPA of\s*([0-9.]+)\s*or more",
+            text,
+            re.I,
+        )
+        if match is None:
+            return None
+        answer = (
+            f"First Class with Distinction requires a CGPA of {match.group(1)} "
+            "or more, every course passed at the first attempt, and the "
+            "programme completed in 4 years."
+        )
+    elif "second class" in lowered:
+        match = re.search(
+            r"Second Class\s*-\s*CGPA from\s*([0-9.]+)\s*to\s*([0-9.]+)",
+            text,
+            re.I,
+        )
+        if match is None:
+            return None
+        answer = (
+            f"Second Class requires a CGPA from {match.group(1)} to "
+            f"{match.group(2)}."
+        )
+    elif "first class" in lowered:
+        match = re.search(
+            r"First Class\s*-\s*CGPA of\s*([0-9.]+)\s*or more", text, re.I
+        )
+        if match is None:
+            return None
+        answer = f"First Class requires a CGPA of {match.group(1)} or more."
+    else:
+        answer = _strip_clause(text)
+
+    return GeneratedAnswer(
+        answer=answer,
+        sources=_sources([chunk]),
+        dont_know=False,
+        method="extractive",
+    )
+
+
 def _answer_cgpa(
     question: str, evidence: Sequence[ResolvedChunk]
 ) -> GeneratedAnswer | None:
+    lowered = question.lower()
+    if "cgpa" not in lowered:
+        return None
+    # Only convert when the student gives a CGPA or explicitly asks for the
+    # conversion formula; otherwise a classification question is in play.
+    if _extract_cgpa(question) is None and not re.search(
+        r"\b(?:convert|conversion|percentage|percent)\b", lowered
+    ):
+        return None
     chunk = _find(evidence, "cgpa", "percentage")
     if chunk is None:
         chunk = _find(evidence, "cgpa", "x 10")
@@ -756,7 +915,9 @@ class ExtractiveComposer:
         for handler in (
             lambda: _answer_clause(question, evidence),
             lambda: _answer_refund(question, evidence),
+            lambda: _answer_fee_item(question, evidence),
             lambda: _answer_late_fee(question, evidence),
+            lambda: _answer_classification(question, evidence),
             lambda: _answer_cgpa(question, evidence),
             lambda: _answer_attendance(question, evidence),
             lambda: _answer_photocopy(question, evidence),

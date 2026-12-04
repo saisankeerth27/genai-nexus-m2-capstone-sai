@@ -398,6 +398,10 @@ class RuleResolver:
             if not isinstance(chunk, Chunk):
                 continue
 
+            # A historical question must not see a rule that took effect later.
+            if chunk.effective_from and chunk.effective_from > effective_as_of:
+                continue
+
             if chunk.doc_type in {"regulation", "policy"} and chunk.clause_id:
                 resolved = self.resolve_clause(
                     chunk.clause_id, as_of=effective_as_of, doc=chunk.doc

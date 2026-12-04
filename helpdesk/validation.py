@@ -32,6 +32,34 @@ _GENERIC_TERMS = {
     "required", "need", "needed", "about", "according", "say", "says", "apply",
     "application", "available", "allowed", "possible", "under", "after",
     "before", "during", "into", "over", "than", "then", "also", "any", "all",
+    "rule", "rules", "mean", "means", "meaning", "explain", "current",
+    "currently", "now", "latest", "new", "difference", "between",
+}
+
+# Paraphrases that should count as evidence coverage.  These are language
+# hints only; they never supply facts or bypass citation validation.
+_TERM_HINTS: dict[str, tuple[str, ...]] = {
+    "early": ("before", "prior", "minutes", "start"),
+    "reach": ("be in", "arrive", "enter", "seat", "seats"),
+    "exam": ("examination", "session", "ese"),
+    "examination": ("exam", "session", "ese"),
+    "seat": ("seats", "hall", "be in"),
+    "seats": ("seat", "hall"),
+    "hall": ("seat", "seats"),
+    "caution": ("deposit",),
+    "deposit": ("caution", "refundable"),
+    "class": ("cgpa", "distinction", "first class", "second class"),
+    "first": ("first class", "distinction"),
+    "distinction": ("first class", "cgpa"),
+    "percentage": ("cgpa", "convert"),
+    "convert": ("percentage", "cgpa"),
+    "require": ("must", "required", "allowed"),
+    "hostel": ("room rent", "rent"),
+    "mess": ("advance",),
+    "tuition": ("fee",),
+    "supplementary": ("supplementary", "examination"),
+    "photocopy": ("answer script", "copy"),
+    "re-evaluation": ("re-evaluation", "revaluation"),
 }
 
 
@@ -57,6 +85,9 @@ def content_terms(question: str) -> list[str]:
         token = token.strip("-")
         if not token or token in _GENERIC_TERMS:
             continue
+        # A calendar year selects which rule applies; it is not a content term.
+        if re.fullmatch(r"(?:19|20)\d{2}", token):
+            continue
         if token not in terms:
             terms.append(token)
     return terms
@@ -66,13 +97,24 @@ def _term_in_text(term: str, text: str) -> bool:
     for variant in _stem_variants(term):
         if len(variant) >= 3 and re.search(rf"\b{re.escape(variant)}", text):
             return True
+    for hint in _TERM_HINTS.get(term, ()):
+        if re.search(rf"\b{re.escape(hint)}", text):
+            return True
     return False
 
 
 def evidence_text(evidence: Sequence[ResolvedChunk]) -> str:
     parts: list[str] = []
     for chunk in evidence:
-        parts.extend([chunk.doc, chunk.doc_title, chunk.text])
+        parts.extend(
+            [
+                chunk.doc,
+                chunk.doc_title,
+                chunk.heading or "",
+                chunk.section_title or "",
+                chunk.text,
+            ]
+        )
     return " ".join(parts).lower()
 
 

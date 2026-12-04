@@ -63,6 +63,23 @@ _SYNONYMS: dict[str, tuple[str, ...]] = {
     "enter": ("enter", "allowed", "seats", "minutes", "before", "start", "hall"),
     "detained": ("detained", "detention", "dt"),
     "malpractice": ("malpractice", "offence", "expelled"),
+    "seat": ("seat", "seats", "hall", "before", "start", "minutes"),
+    "seats": ("seat", "seats", "hall", "before", "start", "minutes"),
+    "reach": ("reach", "be in", "seats", "before", "start", "hall"),
+    "early": ("early", "before", "minutes", "start", "seats"),
+    "start": ("start", "session", "begins"),
+    "leave": ("leave", "hall", "minutes"),
+    "carry": ("carry", "hall ticket", "id card"),
+    "caution": ("caution deposit", "deposit", "refundable"),
+    "deposit": ("caution deposit", "deposit", "refundable"),
+    "hostel": ("hostel room rent", "rent", "refund"),
+    "mess": ("mess advance", "advance"),
+    "tuition": ("tuition fee", "fee"),
+    "supplementary": ("supplementary", "examination", "fee"),
+    "class": ("first class", "second class", "distinction", "cgpa"),
+    "distinction": ("first class", "distinction", "cgpa"),
+    "percentage": ("percentage", "cgpa", "convert"),
+    "convert": ("convert", "conversion", "percentage", "cgpa"),
 }
 
 

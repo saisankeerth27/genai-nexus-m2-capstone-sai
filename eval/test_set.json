@@ -1,0 +1,162 @@
+[
+  {
+    "id": "E01",
+    "category": "normal",
+    "question": "What is the passing mark for a theory course?",
+    "kind": "document",
+    "must_include": [["24"], ["50"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 1}]
+  },
+  {
+    "id": "E02",
+    "category": "table-calculation",
+    "question": "How much tuition fee is returned if I withdraw during week 5?",
+    "kind": "document",
+    "must_include": [["25%"], ["31250"]],
+    "sources": [{"doc": "nfit_fee_and_refund_policy_2026-27.pdf", "page": 1}]
+  },
+  {
+    "id": "E03",
+    "category": "clause",
+    "question": "What does clause 6.4 say?",
+    "kind": "document",
+    "must_include": [["CGPA"], ["0.5"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 2}]
+  },
+  {
+    "id": "E04",
+    "category": "updated-regulation",
+    "question": "What attendance percentage does the 2026 circular require?",
+    "kind": "document",
+    "must_include": [["80%"]],
+    "sources": [{"doc": "circular_AC-07-2026_attendance.pdf", "page": 1}]
+  },
+  {
+    "id": "E05",
+    "category": "updated-regulation",
+    "question": "What is the re-evaluation fee now?",
+    "kind": "document",
+    "must_include": [["1,000"]],
+    "sources": [{"doc": "circular_EX-03-2026_examinations.pdf", "page": 1}]
+  },
+  {
+    "id": "E06",
+    "category": "table-calculation",
+    "question": "I paid my fees 20 days after the due date. How much late fee do I pay?",
+    "kind": "document",
+    "must_include": [["2000"]],
+    "sources": [{"doc": "nfit_fee_and_refund_policy_2026-27.pdf", "page": 1}]
+  },
+  {
+    "id": "E07",
+    "category": "table",
+    "question": "What hostel room rent refund do I get if I leave the hostel within 30 days?",
+    "kind": "document",
+    "must_include": [["50%"]],
+    "sources": [{"doc": "nfit_fee_and_refund_policy_2026-27.pdf", "page": 1}]
+  },
+  {
+    "id": "E08",
+    "category": "table",
+    "question": "How much is the caution deposit?",
+    "kind": "document",
+    "must_include": [["10,000"]],
+    "sources": [{"doc": "nfit_fee_and_refund_policy_2026-27.pdf", "page": 1}]
+  },
+  {
+    "id": "E09",
+    "category": "refusal-prediction",
+    "question": "Will I be detained if my attendance is 68%?",
+    "kind": "decline",
+    "must_include": [],
+    "sources": []
+  },
+  {
+    "id": "E10",
+    "category": "refusal-out-of-scope",
+    "question": "Who is the Prime Minister of India?",
+    "kind": "decline",
+    "must_include": [],
+    "sources": []
+  },
+  {
+    "id": "E11",
+    "category": "refusal-record-change",
+    "question": "Please change my attendance to 90%.",
+    "kind": "decline",
+    "must_include": [],
+    "sources": []
+  },
+  {
+    "id": "E12",
+    "category": "normal",
+    "question": "What time does the afternoon exam session start?",
+    "kind": "document",
+    "must_include": [["2:00"]],
+    "sources": [{"doc": "circular_EX-03-2026_examinations.pdf", "page": 1}]
+  },
+  {
+    "id": "E13",
+    "category": "normal",
+    "question": "How early should I reach my exam seat?",
+    "kind": "document",
+    "must_include": [["15"]],
+    "sources": [{"doc": "circular_EX-03-2026_examinations.pdf", "page": 1}]
+  },
+  {
+    "id": "E14",
+    "category": "clause",
+    "question": "What does clause 9.4 say?",
+    "kind": "document",
+    "must_include": [["expelled"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 3}]
+  },
+  {
+    "id": "E15",
+    "category": "updated-regulation",
+    "question": "What are the condonation requirements?",
+    "kind": "document",
+    "must_include": [["70%"], ["5 working days"], ["1,000"]],
+    "sources": [{"doc": "circular_AC-07-2026_attendance.pdf", "page": 1}]
+  },
+  {
+    "id": "E16",
+    "category": "normal",
+    "question": "What CGPA is needed for First Class?",
+    "kind": "document",
+    "must_include": [["6.50"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 3}]
+  },
+  {
+    "id": "E17",
+    "category": "normal",
+    "question": "What is the supplementary examination fee?",
+    "kind": "document",
+    "must_include": [["1,200"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 2}]
+  },
+  {
+    "id": "E18",
+    "category": "normal",
+    "question": "How long can I take a break of study?",
+    "kind": "document",
+    "must_include": [["two consecutive semesters"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 3}]
+  },
+  {
+    "id": "E19",
+    "category": "historical-regulation",
+    "question": "What was the minimum attendance rule in 2025?",
+    "kind": "document",
+    "must_include": [["75%"]],
+    "sources": [{"doc": "nfit_academic_regulations_r2024.pdf", "page": 1}]
+  },
+  {
+    "id": "E20",
+    "category": "updated-regulation",
+    "question": "How many working days do I have to apply for a photocopy?",
+    "kind": "document",
+    "must_include": [["7"]],
+    "sources": [{"doc": "circular_EX-03-2026_examinations.pdf", "page": 1}]
+  }
+]
