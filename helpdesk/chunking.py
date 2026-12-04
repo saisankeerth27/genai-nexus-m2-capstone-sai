@@ -31,6 +31,16 @@ _REPLACES_RE = re.compile(
     re.IGNORECASE,
 )
 _CLAUSE_NUMBER_RE = re.compile(r"\bclauses?\s+(?P<number>\d+(?:\.\d+)?)", re.IGNORECASE)
+_SIGNATURE_RE = re.compile(
+    r"^(?:Dean|Controller|Registrar|Director|Head)\b[^.]*$", re.IGNORECASE
+)
+
+
+def _is_signature_line(line: str) -> bool:
+    stripped = line.strip()
+    return bool(_SIGNATURE_RE.match(stripped)) or stripped == (
+        "Northfield Institute of Technology"
+    )
 
 
 class Chunk(BaseModel):
@@ -45,6 +55,7 @@ class Chunk(BaseModel):
     doc_date: str | None = None
     effective_from: str | None = None
     doc_title: str = ""
+    doc_type: Literal["regulation", "policy", "circular", "unknown"] = "unknown"
     clause_id: str | None = None
     section_id: str | None = None
     section_title: str | None = None
@@ -160,6 +171,7 @@ def _make_chunk(
         doc_date=document.date,
         effective_from=document.effective_from,
         doc_title=document.title,
+        doc_type=document.doc_type,
         clause_id=clause_id,
         section_id=section_id,
         section_title=section_title,
@@ -266,6 +278,8 @@ def _chunk_circular(document: DocumentText) -> list[Chunk]:
     chunks: list[Chunk] = []
     for item_id, content in items:
         content = [(page, line) for page, line in content if line.strip()]
+        while content and _is_signature_line(content[-1][1]):
+            content.pop()
         if not content:
             continue
         text = "\n".join(line for _, line in content)
