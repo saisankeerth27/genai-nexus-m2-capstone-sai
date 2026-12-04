@@ -166,6 +166,11 @@ def official_score(
 
 
 def _build_pipeline(args: argparse.Namespace) -> HelpDeskPipeline:
+    if args.no_synonyms:
+        from helpdesk import retrieval as retrieval_module
+
+        retrieval_module._SYNONYMS.clear()
+
     config = RetrievalConfig(
         tfidf_weight=args.tfidf_weight,
         semantic_weight=args.semantic_weight,
@@ -176,6 +181,17 @@ def _build_pipeline(args: argparse.Namespace) -> HelpDeskPipeline:
     if args.deterministic:
         pipeline.generator.gemini.available = False
         pipeline.generator.gemini._client = None
+    if args.no_resolver:
+        def _passthrough(results, as_of=None):
+            evidence = []
+            for item in results:
+                chunk = getattr(item, "chunk", item)
+                if not hasattr(chunk, "chunk_id"):
+                    continue
+                evidence.append(pipeline.resolver._from_chunk(chunk))
+            return evidence
+
+        pipeline.resolver.resolve_results = _passthrough
     return pipeline
 
 
@@ -188,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tfidf-weight", type=float, default=0.55)
     parser.add_argument("--semantic-weight", type=float, default=0.35)
     parser.add_argument("--top-k", type=int, default=6)
+    parser.add_argument("--no-synonyms", action="store_true")
+    parser.add_argument("--no-resolver", action="store_true")
     parser.add_argument("--skip-official", action="store_true")
     args = parser.parse_args(argv)
 
@@ -237,6 +255,8 @@ def main(argv: list[str] | None = None) -> int:
                 "top_k": args.top_k,
                 "semantic": not args.no_semantic,
                 "deterministic": args.deterministic,
+                "synonyms": not args.no_synonyms,
+                "resolver": not args.no_resolver,
             },
         }
         args.output.write_text(
