@@ -32,7 +32,7 @@ result = ask("What is the minimum attendance required for examinations?")
 | Official source accuracy | **10.0 / 10** |
 | Official refusal accuracy | **10.0 / 10** |
 | Independent evaluation (20 questions) | **100%** answers, sources, abstentions, Recall@3 |
-| Test suite | **74 passed, 1 skipped** (semantic test gated) |
+| Test suite | **113 passed, 1 skipped** (semantic test gated) |
 | Web search / hardcoded answers | **None** |
 
 The supplied pack was verified byte-for-byte against
@@ -269,7 +269,7 @@ You can also use `from helpdesk.pipeline import ask`.
 python -m pytest -q
 ```
 
-Expected: `74 passed, 1 skipped`. The skipped test is the semantic-retrieval
+Expected: `113 passed, 1 skipped`. The skipped test is the semantic-retrieval
 test, which runs only when the embedding model is available and
 `HELPDESK_TEST_SEMANTIC=1` is set.
 
