@@ -14,11 +14,22 @@ from helpdesk.models import GeneratedAnswer, HelpDeskResponse, Source
 from helpdesk.rule_resolver import ResolvedChunk
 
 _CONTACT_RE = re.compile(
-    r"\b(?:phone|telephone|mobile|email|e-mail|contact\s+(?:number|details))\b",
+    r"\b(?:phone|telephone|mobile)\s*(?:number|no\.?|#)\b"
+    r"|\b(?:email|e-mail)(?:\s+address)?\b"
+    r"|\bcontact\s+(?:number|details|info(?:rmation)?|email)\b"
+    r"|\b(?:call|reach)\s+(?:the\s+)?(?:dean|hod|head|office|controller|"
+    r"registrar|department)\b",
     re.IGNORECASE,
 )
 _CONTACT_EVIDENCE_RE = re.compile(
-    r"(?:phone|telephone|mobile|email|e-mail|contact\s+(?:number|details))",
+    r"\b(?:phone|telephone|mobile)\s*(?:number|no\.?|#)\b"
+    r"|\b(?:email|e-mail)\b|[\w.+-]+@[\w-]+\.[\w.]+",
+    re.IGNORECASE,
+)
+_PERSON_LOOKUP_RE = re.compile(
+    r"^\s*who\s+is\s+(?:the\s+|our\s+)?"
+    r"(?:dean|controller|registrar|hod|head\s+of|director|principal|"
+    r"vice[- ]chancellor|chair(?:man|person))\b",
     re.IGNORECASE,
 )
 _GENERIC_TERMS = {
@@ -34,6 +45,12 @@ _GENERIC_TERMS = {
     "before", "during", "into", "over", "than", "then", "also", "any", "all",
     "rule", "rules", "mean", "means", "meaning", "explain", "current",
     "currently", "now", "latest", "new", "difference", "between",
+    "happen", "happens", "happening", "b", "tech",
+    "don", "doesn", "didn", "isn", "aren", "wasn", "weren", "couldn",
+    "wouldn", "shouldn", "dont", "cant", "wont",
+    "clause", "section", "paragraph", "sub-clause", "subclause",
+    "use", "using", "wear", "wearing", "each", "come", "out", "their",
+    "circular", "circulars",
 }
 
 # Paraphrases that should count as evidence coverage.  These are language
@@ -48,10 +65,8 @@ _TERM_HINTS: dict[str, tuple[str, ...]] = {
     "hall": ("seat", "seats"),
     "caution": ("deposit",),
     "deposit": ("caution", "refundable"),
-    "class": ("cgpa", "distinction", "first class", "second class"),
     "first": ("first class", "distinction"),
     "distinction": ("first class", "cgpa"),
-    "percentage": ("cgpa", "convert"),
     "convert": ("percentage", "cgpa"),
     "require": ("must", "required", "allowed"),
     "hostel": ("room rent", "rent"),
@@ -60,6 +75,94 @@ _TERM_HINTS: dict[str, tuple[str, ...]] = {
     "supplementary": ("supplementary", "examination"),
     "photocopy": ("answer script", "copy"),
     "re-evaluation": ("re-evaluation", "revaluation"),
+    "revaluation": ("re-evaluation", "revaluation"),
+    "reevaluation": ("re-evaluation", "revaluation"),
+    "challenge": ("re-evaluation", "revaluation", "recheck", "review"),
+    "challenging": ("re-evaluation", "revaluation", "recheck", "review"),
+    "recheck": ("re-evaluation", "revaluation", "review"),
+    "rechecking": ("re-evaluation", "revaluation", "review"),
+    "review": ("re-evaluation", "revaluation", "recheck"),
+    "marks": ("marks", "out of", "total", "score", "answer script", "re-evaluation"),
+    "range": ("or more", "below", "between", "at least", "from"),
+    "calculated": ("sum", "divided", "worked out", "computed"),
+    "calculate": ("sum", "divided", "worked out", "computed"),
+    "formula": ("sum", "divided", "equation", "percentage"),
+    "complete": ("completed", "completion", "within"),
+    "completed": ("completed",),
+    "finish": ("completed", "completion", "within"),
+    "maximum": ("maximum", "highest", "at most", "up to", "within"),
+    "time": ("years", "semesters", "days", "weeks", "minutes", "hours", "duration"),
+    "duration": ("years", "semesters", "days", "duration"),
+    "sit": ("write", "allowed", "appear"),
+    "appear": ("write", "allowed"),
+    "ese": ("end-semester", "examination"),
+    "percentage": ("cgpa", "convert", "%"),
+    "percent": ("%", "percentage", "cgpa"),
+    "copying": ("malpractice", "copying", "offence"),
+    "copied": ("malpractice", "copying", "offence"),
+    "cheating": ("malpractice", "copying", "offence"),
+    "caught": ("malpractice", "offence", "cancelled", "expelled"),
+    "malpractice": ("malpractice", "offence"),
+    "phone": ("malpractice", "mobile phones"),
+    "phones": ("malpractice", "mobile phones"),
+    "mobile": ("malpractice", "mobile phones"),
+    "smartwatch": ("malpractice", "smart watch"),
+    "download": ("downloaded", "available"),
+    "downloaded": ("downloaded",),
+    "ticket": ("hall ticket", "hall tickets"),
+    "tickets": ("hall ticket", "hall tickets"),
+    "due": ("due by", "due date"),
+    "start": ("began", "start", "first day"),
+    "classes": ("classes", "class"),
+    "class": ("classes", "class", "cgpa", "distinction", "first class", "second class"),
+    "classes": ("classes", "class", "began", "teaching"),
+    "system": ("grade points", "letter grade", "grades"),
+    "schedule": ("timetable", "held from", "examinations", "session"),
+    "submit": ("application", "apply", "reach", "must"),
+    "submission": ("application", "apply", "reach", "must"),
+    "times": ("twice", "at most", "every", "how often"),
+    "often": ("twice", "at most", "every"),
+    "cutoff": ("below", "at least", "minimum", "threshold", "limit", "less than"),
+    "limit": ("at most", "maximum", "minimum", "up to", "below"),
+    "long": ("weeks", "years", "days", "hours", "minutes", "duration"),
+    "codes": ("cs", "ec", "me", "ma", "hs", "departments"),
+    "process": ("application", "apply", "reach", "request", "must"),
+    "procedure": ("application", "apply", "reach", "request", "must"),
+    "passing": ("to pass", "pass", "at least"),
+    "pass": ("to pass", "pass", "at least"),
+    "notes": ("malpractice", "notes", "carrying"),
+    "fine": ("late fee", "fee", "fine", "penalty"),
+    "fines": ("late fee", "fee", "fine", "penalty"),
+    "come": ("published", "publication"),
+    "out": ("published", "publication", "portal"),
+    "claim": ("claimed", "claim"),
+    "claimed": ("claimed", "claim"),
+    "welfare": ("welfare fund",),
+    "on-duty": ("on-duty", "on duty"),
+    "duty": ("on-duty", "on duty"),
+    "bring": ("carry", "allowed", "malpractice"),
+    "carry": ("carry", "hall ticket", "malpractice"),
+    "deadline": ("within", "working days", "last date"),
+    "last": ("within", "working days", "last date", "by"),
+    "date": ("within", "working days", "by", "from", "date"),
+    "dates": ("within", "working days", "from", "held"),
+    "returned": ("refund", "refunded", "return"),
+    "return": ("refund", "refunded", "return"),
+    "requirement": ("must", "required", "certificate", "eligibility", "eligible"),
+    "requirements": ("must", "required", "certificate", "eligibility", "eligible"),
+    "requires": ("must", "required", "certificate", "eligibility", "eligible"),
+    "documents": ("carry", "hall ticket", "id card"),
+    "document": ("carry", "hall ticket", "id card"),
+    "increases": ("higher", "new mark", "replaces"),
+    "increase": ("higher", "new mark", "replaces"),
+    "increased": ("higher", "new mark", "replaces"),
+    "approval": ("condonation", "apply", "granted"),
+    "approved": ("granted", "condonation"),
+    "approve": ("granted", "condonation"),
+    "penalty": ("late fee", "cancelled", "maximum", "fine"),
+    "payment": ("paid", "unpaid", "pay", "fees"),
+    "pay": ("paid", "pay", "fees"),
+    "challan": ("fine", "fee"),
 }
 
 
@@ -95,10 +198,13 @@ def content_terms(question: str) -> list[str]:
 
 def _term_in_text(term: str, text: str) -> bool:
     for variant in _stem_variants(term):
-        if len(variant) >= 3 and re.search(rf"\b{re.escape(variant)}", text):
+        if len(variant) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(variant)}", text):
             return True
     for hint in _TERM_HINTS.get(term, ()):
-        if re.search(rf"\b{re.escape(hint)}", text):
+        if hint[:1].isalnum():
+            if re.search(rf"(?<![a-z0-9]){re.escape(hint)}", text):
+                return True
+        elif hint in text:
             return True
     return False
 
@@ -112,6 +218,8 @@ def evidence_text(evidence: Sequence[ResolvedChunk]) -> str:
                 chunk.doc_title,
                 chunk.heading or "",
                 chunk.section_title or "",
+                chunk.clause_id or "",
+                chunk.section_id or "",
                 chunk.text,
             ]
         )
@@ -138,14 +246,33 @@ def evidence_sufficient(
     text = evidence_text(evidence)
     if _CONTACT_RE.search(question) and not _CONTACT_EVIDENCE_RE.search(text):
         return False, "contact details are not present in the documents"
+    if _PERSON_LOOKUP_RE.search(question):
+        return False, "the documents do not name individuals"
 
     terms = content_terms(question)
     if not terms:
         return False, "the question has no searchable content"
 
     coverage = term_coverage(question, evidence)
-    if coverage < 0.34:
+    if coverage < 0.5:
         return False, f"only {coverage:.0%} of question terms appear in the evidence"
+
+    # For short questions, require one evidence chunk to cover every
+    # non-numeric content term.  Otherwise unrelated retrieved chunks can
+    # combine to look sufficient (for example "library" from a fee clause and
+    # "timing" from the exam circular).
+    if len(terms) <= 3:
+        required = [
+            term for term in terms if not re.fullmatch(r"\d+(?:\.\d+)?", term)
+        ]
+        unmatched = [term for term in required if not _term_in_text(term, text)]
+        if unmatched:
+            return False, f"question terms not covered: {', '.join(unmatched)}"
+        if required and not any(
+            all(_term_in_text(term, evidence_text([chunk])) for term in required)
+            for chunk in evidence
+        ):
+            return False, "no single evidence passage covers the question"
     return True, "evidence covers the question"
 
 

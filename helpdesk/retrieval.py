@@ -33,7 +33,14 @@ LOGGER = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"[a-z]+|\d+(?:[.,:]\d+)*%?")
 _CLAUSE_QUERY_RE = re.compile(
-    r"\b(?:clause|clauses|regulation|regulations)\s+(\d{1,2}(?:\.\d{1,2})?)",
+    r"\b(?:clause|clauses|regulation|regulations)\s+"
+    r"(\d{1,2}(?:\.\d{1,2})?)(?!\d)",
+    re.IGNORECASE,
+)
+_BARE_CLAUSE_RE = re.compile(
+    r"^\s*(?:(?:what|which)\s+(?:does|is|are)\s+)?"
+    r"(?:clause\s+|regulation\s+)?(\d{1,2}\.\d{1,2})"
+    r"\s*(?:say|says|states?|mean|about)?\s*\??\s*$",
     re.IGNORECASE,
 )
 _SECTION_QUERY_RE = re.compile(r"\bsection\s+(\d{1,2})\b", re.IGNORECASE)
@@ -67,7 +74,6 @@ _SYNONYMS: dict[str, tuple[str, ...]] = {
     "seats": ("seat", "seats", "hall", "before", "start", "minutes"),
     "reach": ("reach", "be in", "seats", "before", "start", "hall"),
     "early": ("early", "before", "minutes", "start", "seats"),
-    "start": ("start", "session", "begins"),
     "leave": ("leave", "hall", "minutes"),
     "carry": ("carry", "hall ticket", "id card"),
     "caution": ("caution deposit", "deposit", "refundable"),
@@ -80,6 +86,77 @@ _SYNONYMS: dict[str, tuple[str, ...]] = {
     "distinction": ("first class", "distinction", "cgpa"),
     "percentage": ("percentage", "cgpa", "convert"),
     "convert": ("convert", "conversion", "percentage", "cgpa"),
+    "challenge": ("re-evaluation", "reevaluation", "revaluation", "recheck", "review"),
+    "challenging": ("re-evaluation", "reevaluation", "revaluation", "recheck"),
+    "recheck": ("re-evaluation", "reevaluation", "revaluation", "review"),
+    "rechecking": ("re-evaluation", "reevaluation", "revaluation", "review"),
+    "review": ("re-evaluation", "reevaluation", "revaluation", "recheck"),
+    "calculated": ("sum", "divided", "worked out", "formula", "computed"),
+    "calculate": ("sum", "divided", "worked out", "formula"),
+    "complete": ("completed", "completion", "within", "years"),
+    "finish": ("completed", "completion", "within", "years"),
+    "maximum": ("maximum", "at most", "up to", "within"),
+    "duration": ("years", "semesters", "within", "duration"),
+    "copying": ("malpractice", "copying", "offence", "cancelled", "expelled"),
+    "copied": ("malpractice", "copying", "offence", "cancelled"),
+    "cheating": ("malpractice", "copying", "offence", "cancelled"),
+    "caught": ("malpractice", "offence", "cancelled", "expelled"),
+    "phone": ("malpractice", "mobile phones", "smart watch", "examination hall"),
+    "phones": ("malpractice", "mobile phones", "smart watch"),
+    "mobile": ("malpractice", "mobile phones", "smart watch"),
+    "smartwatch": ("malpractice", "smart watch", "mobile phones"),
+    "impersonation": ("impersonation", "expelled", "malpractice"),
+    "download": ("downloaded", "hall ticket", "student portal"),
+    "ticket": ("hall ticket", "hall tickets", "downloaded"),
+    "tickets": ("hall ticket", "hall tickets", "downloaded"),
+    "due": ("due by", "due date", "late fee"),
+    "dates": ("due by", "held from", "date"),
+    "date": ("due by", "held from", "date"),
+    "start": ("began", "start", "first day", "session", "begins"),
+    "begins": ("began", "start", "first day", "session", "begins"),
+    "claim": ("claimed", "welfare fund", "caution deposit"),
+    "welfare": ("welfare fund", "caution deposit"),
+    "on-duty": ("on-duty", "attended", "approved institute events"),
+    "duty": ("on-duty", "attended", "approved institute events"),
+    "bring": ("carry", "malpractice", "hall ticket"),
+    "carry": ("carry", "hall ticket", "ID card", "malpractice"),
+    "returned": ("refund", "refunded", "withdraw", "withdrawal", "return"),
+    "return": ("refund", "refunded", "withdraw", "withdrawal", "return"),
+    "increases": ("higher", "new mark", "replaces", "re-evaluation"),
+    "increase": ("higher", "new mark", "replaces", "re-evaluation"),
+    "grade": ("grade", "grade points", "letter grade", "marks"),
+    "grades": ("grade", "grade points", "letter grade", "marks"),
+    "documents": ("hall ticket", "ID card", "carry"),
+    "document": ("hall ticket", "ID card", "carry"),
+    "portal": ("student portal", "updated every Monday"),
+    "notes": ("malpractice", "carrying notes", "examination hall"),
+    "submit": ("application", "apply", "reach", "within"),
+    "times": ("twice", "at most", "every"),
+    "cutoff": ("below", "at least", "minimum", "threshold"),
+    "passing": ("pass", "at least", "end-semester", "ese", "24"),
+    "pass": ("pass", "at least", "end-semester", "ese", "24"),
+    "departments": ("departments", "computer science", "electronics", "mechanical", "humanities", "course code"),
+    "department": ("departments", "computer science", "electronics", "mechanical", "humanities", "course code"),
+    "codes": ("course code", "departments", "cs", "ec", "me", "ma", "hs"),
+    "code": ("course code", "departments", "cs", "ec", "me", "ma", "hs"),
+    "schedule": ("timetable", "held from", "examinations"),
+    "results": ("results", "published", "publication"),
+    "register": ("registers", "registration", "first week"),
+    "registered": ("registers", "registration", "first week"),
+    "registration": ("registers", "registration", "first week"),
+    "system": ("grade points", "letter grade", "grades"),
+    "process": ("application", "apply", "reach", "request"),
+    "procedure": ("application", "apply", "reach", "request"),
+    "long": ("weeks", "years", "days", "hours", "duration"),
+    "fine": ("late fee", "fine", "penalty"),
+    "fines": ("late fee", "fine", "penalty"),
+    "marks": ("marks", "out of 100", "cia", "ese", "grade points"),
+    "ese": ("ese", "end-semester", "60 marks", "24 out of 60"),
+    "cia": ("cia", "continuous internal assessment", "internal tests", "40 marks"),
+    "internal": ("internal tests", "cia", "continuous internal assessment"),
+    "w": ("withdrawn", "grade card", "w"),
+    "dt": ("detained", "dt", "grade card"),
+    "ab": ("absent", "ab"),
 }
 
 
@@ -133,7 +210,10 @@ def _analyzer(text: str) -> list[str]:
 
 def extract_clause_reference(query: str) -> str | None:
     match = _CLAUSE_QUERY_RE.search(query)
-    return match.group(1) if match else None
+    if match:
+        return match.group(1)
+    bare = _BARE_CLAUSE_RE.match(query)
+    return bare.group(1) if bare else None
 
 
 def extract_section_reference(query: str) -> str | None:
@@ -280,7 +360,7 @@ class HybridRetriever:
                 "Semantic retrieval enabled with %s", self.config.embedding_model
             )
         except Exception as exc:  # pragma: no cover - depends on local model cache
-            LOGGER.warning(
+            LOGGER.info(
                 "Semantic retrieval unavailable (%s); using lexical retrieval only",
                 exc,
             )

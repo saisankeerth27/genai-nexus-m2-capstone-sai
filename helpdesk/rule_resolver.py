@@ -149,6 +149,10 @@ def infer_as_of(query: str, default: str | None = None) -> str:
 
     iso = _ISO_DATE_RE.search(text)
     if iso:
+        if re.search(r"\b(?:before|prior to)\b", text, re.IGNORECASE):
+            return (
+                date.fromisoformat(iso.group(1)) - timedelta(days=1)
+            ).isoformat()
         return iso.group(1)
 
     academic = _ACADEMIC_YEAR_RE.search(text)
@@ -156,6 +160,42 @@ def infer_as_of(query: str, default: str | None = None) -> str:
         end_year = academic.group(2)
         end = int(end_year) if len(end_year) == 4 else int(f"20{end_year}")
         return date(end, 6, 30).isoformat()
+
+    months = {
+        "january": 1, "february": 2, "march": 3, "april": 4, "may": 5,
+        "june": 6, "july": 7, "august": 8, "september": 9, "october": 10,
+        "november": 11, "december": 12,
+    }
+    before_date = re.search(
+        r"\b(?:before|prior to|until)\s+(?:the\s+)?(?:(\d{1,2})\s+)?"
+        r"(january|february|march|april|may|june|july|august|september|"
+        r"october|november|december)\s+(20\d{2})\b",
+        text,
+        re.IGNORECASE,
+    )
+    if before_date:
+        day = int(before_date.group(1)) if before_date.group(1) else 1
+        month = months[before_date.group(2).lower()]
+        return (
+            date(int(before_date.group(3)), month, day) - timedelta(days=1)
+        ).isoformat()
+
+    # Questions about the rule before a circular (or the old/original rule)
+    # should resolve against the pre-circular regulations.
+    if re.search(
+        r"\b(?:before|prior to|until)\b[^?]{0,50}\b(?:circular|rule\s+change|"
+        r"replacement|new\s+rules?|updated?\s+rules?)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return "2025-12-31"
+    if re.search(
+        r"\b(?:old|previous|original|earlier|former)\s+(?:rule|rules|regulation|"
+        r"regulations|policy|attendance|condonation|re-?evaluation|photocopy|fee)\b",
+        text,
+        re.IGNORECASE,
+    ) and not _YEAR_RE.search(text):
+        return "2025-12-31"
 
     if re.search(r"\blast year\b", text, re.IGNORECASE):
         return (date.fromisoformat(today) - timedelta(days=365)).isoformat()
