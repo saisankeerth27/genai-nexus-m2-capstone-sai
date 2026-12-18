@@ -210,6 +210,8 @@ def test_prompt_contains_grounding_rules_and_evidence(chunks, resolver) -> None:
     prompt = build_prompt("What attendance is required?", evidence)
     assert "ONLY the evidence" in prompt
     assert "dont_know" in prompt
+    assert "including every divisor" in prompt
+    assert "computed final value" in prompt
     assert evidence[0].text[:40] in prompt
     assert evidence[0].doc in prompt
 
@@ -242,6 +244,64 @@ def test_answer_generator_falls_back_when_gemini_fails(
     )
     assert generated.dont_know is False
     assert "80%" in generated.answer
+
+
+def test_candidate_models_exclude_non_text_models() -> None:
+    class FakeModel:
+        def __init__(self, name: str, actions: list[str]) -> None:
+            self.name = name
+            self.supported_actions = actions
+
+    class FakeModels:
+        def list(self):
+            return [
+                FakeModel("models/gemini-2.5-flash-preview-tts", ["generateContent"]),
+                FakeModel("models/gemini-embedding-001", ["embedContent"]),
+                FakeModel("models/imagen-4.0-generate", ["predict"]),
+                FakeModel("models/gemma-4-31b-it", ["generateContent"]),
+                FakeModel("models/gemini-flash-latest", ["generateContent"]),
+            ]
+
+    class FakeClient:
+        models = FakeModels()
+
+    generator = GeminiGenerator(
+        api_key="test-key", config=GenerationConfig(model=None)
+    )
+    generator._client = FakeClient()
+    candidates = generator._candidate_models()
+
+    assert "gemini-flash-latest" in candidates
+    assert "gemma-4-31b-it" not in candidates
+    assert all("tts" not in name for name in candidates)
+    assert all("embedding" not in name for name in candidates)
+    assert all("imagen" not in name for name in candidates)
+    assert candidates[0] == "gemini-flash-lite-latest"
+
+
+def test_answer_generator_enforces_policy_refusals_before_gemini(
+    chunks, resolver
+) -> None:
+    class ShouldNotBeCalledGemini:
+        available = True
+
+        def generate(self, question, evidence):
+            raise AssertionError("policy refusals must bypass Gemini")
+
+    evidence = resolver.resolve_results(
+        HybridRetriever(chunks, RetrievalConfig(use_semantic=False, top_k=3))
+        .search("attendance detention condonation")
+        .results,
+        as_of="2026-12-04",
+    )
+    generator = AnswerGenerator(gemini=ShouldNotBeCalledGemini())
+    for question in (
+        "Will I be detained if my attendance is 68%?",
+        "Please change my attendance to 90%.",
+        "What is the Dean's email?",
+    ):
+        generated = generator.generate(question, evidence)
+        assert generated.dont_know is True
 
 
 def test_llm_json_parsing() -> None:

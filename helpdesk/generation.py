@@ -26,6 +26,32 @@ LOGGER = logging.getLogger(__name__)
 
 load_dotenv()
 
+# Text-generation models that have been stable aliases across SDK/API changes.
+# They are tried before whatever the account happens to list, because the
+# listing also contains audio, image, and embedding models that cannot produce
+# a structured text answer.
+_PREFERRED_MODELS = (
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-3.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+)
+
+# Names containing these markers are not general text generators.
+_NON_TEXT_MARKERS = (
+    "embedding",
+    "embed",
+    "tts",
+    "audio",
+    "image",
+    "imagen",
+    "veo",
+    "live",
+)
+
 
 class LLMAnswer(BaseModel):
     """Structured output requested from Gemini."""
@@ -87,9 +113,10 @@ Answer the student's question using ONLY the evidence below. Follow these rules:
 2. If the evidence does not support an answer, set "dont_know" to true and say you do not know.
 3. If the question asks you to predict an individual decision or result, or to change a record, decline and set "dont_know" to true. You may briefly state the relevant rule.
 4. If a circular replaces an older clause, use the current replacement and its effective date. Do not answer with the superseded value.
-5. Perform any arithmetic carefully using values stated in the evidence.
+5. Perform any arithmetic carefully using values stated in the evidence. When a question asks "how much", "how many", or for a conversion, state both the applicable rate or rule and the computed final value.
 6. Cite only documents and page numbers that appear in the evidence. Never invent a citation.
 7. Keep the answer concise, clear, and in plain words.
+8. When explaining a calculation or formula, state all of its operands and operations, including every divisor; do not omit steps.
 
 Return a JSON object with exactly these fields:
 {{"answer": "...", "sources": [{{"doc": "...", "page": 1}}], "dont_know": false}}
@@ -128,30 +155,43 @@ class GeminiGenerator:
                 LOGGER.warning("Gemini client could not be created: %s", exc)
                 self.available = False
 
+    @staticmethod
+    def _is_text_generation_model(name: str, model: object | None = None) -> bool:
+        lowered = name.lower()
+        if "gemini" not in lowered:
+            return False
+        if any(marker in lowered for marker in _NON_TEXT_MARKERS):
+            return False
+        actions = getattr(model, "supported_actions", None)
+        if actions and "generateContent" not in actions:
+            return False
+        return True
+
     def _candidate_models(self) -> list[str]:
         if self._candidate_cache is not None:
             return self._candidate_cache
-        candidates: list[str] = []
-        if self.config.model:
-            candidates.append(self.config.model)
+
+        listed: list[str] = []
         if self._client is not None:
             try:
                 for model in self._client.models.list():
                     name = str(getattr(model, "name", "")).split("/")[-1]
-                    if "gemini" in name.lower() and "embedding" not in name.lower():
-                        candidates.append(name)
+                    if self._is_text_generation_model(name, model):
+                        listed.append(name)
             except Exception as exc:
                 LOGGER.info("Gemini model listing unavailable: %s", exc)
-        candidates.extend(
-            [
-                "gemini-2.5-flash",
-                "gemini-2.0-flash",
-                "gemini-1.5-flash",
-            ]
-        )
+
+        candidates: list[str] = []
+        if self.config.model:
+            candidates.append(self.config.model)
+        candidates.extend(_PREFERRED_MODELS)
+        candidates.extend(listed)
+
         seen: set[str] = set()
         self._candidate_cache = [
-            name for name in candidates if not (name in seen or seen.add(name))
+            name
+            for name in candidates
+            if not (name in seen or seen.add(name))
         ]
         return self._candidate_cache
 
@@ -183,7 +223,12 @@ class GeminiGenerator:
         from google.genai import types
 
         prompt = build_prompt(question, evidence)
-        for model in self._candidate_models():
+        candidates = self._candidate_models()
+        if self._working_model in candidates:
+            candidates = [self._working_model] + [
+                name for name in candidates if name != self._working_model
+            ]
+        for model in candidates:
             try:
                 response = self._client.models.generate_content(
                     model=model,
@@ -228,6 +273,9 @@ class AnswerGenerator:
     def generate(
         self, question: str, evidence: Sequence[ResolvedChunk]
     ) -> GeneratedAnswer:
+        refusal = self.composer.policy_refusal(question, evidence)
+        if refusal is not None:
+            return refusal
         if self.gemini.available:
             generated = self.gemini.generate(question, evidence)
             if generated is not None:

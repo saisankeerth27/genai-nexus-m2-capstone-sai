@@ -1606,13 +1606,15 @@ def _prediction_decline(
 class ExtractiveComposer:
     """Compose a grounded answer using deterministic document evidence."""
 
-    def compose(
-        self, question: str, evidence: Sequence[ResolvedChunk]
-    ) -> GeneratedAnswer:
-        if not evidence:
-            return _decline(
-                "I don't know. The supplied documents do not contain that information."
-            )
+    @staticmethod
+    def policy_refusal(
+        question: str, evidence: Sequence[ResolvedChunk]
+    ) -> GeneratedAnswer | None:
+        """Return a mandatory refusal for policy questions, or ``None``.
+
+        These categories must never be answered by an LLM, even when the
+        retrieved evidence is sufficient to describe the underlying rule.
+        """
 
         if _is_record_change(question):
             return _decline(
@@ -1633,6 +1635,20 @@ class ExtractiveComposer:
 
         if _is_personal_prediction(question):
             return _prediction_decline(question, evidence)
+
+        return None
+
+    def compose(
+        self, question: str, evidence: Sequence[ResolvedChunk]
+    ) -> GeneratedAnswer:
+        if not evidence:
+            return _decline(
+                "I don't know. The supplied documents do not contain that information."
+            )
+
+        refusal = self.policy_refusal(question, evidence)
+        if refusal is not None:
+            return refusal
 
         for handler in (
             lambda: _answer_clause(question, evidence),

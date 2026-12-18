@@ -32,7 +32,8 @@ result = ask("What is the minimum attendance required for examinations?")
 | Official source accuracy | **10.0 / 10** |
 | Official refusal accuracy | **10.0 / 10** |
 | Independent evaluation (20 questions) | **100%** answers, sources, abstentions, Recall@3 |
-| Test suite | **113 passed, 1 skipped** (semantic test gated) |
+| Live Gemini run, official sample | **50.0 / 50** (verified with a local key) |
+| Test suite | **115 passed, 1 skipped** (semantic test gated) |
 | Web search / hardcoded answers | **None** |
 
 The supplied pack was verified byte-for-byte against
@@ -202,7 +203,7 @@ Git and must not be committed.
 | Variable | Default | Purpose |
 |---|---|---|
 | `GEMINI_API_KEY` | unset | Enables Gemini generation. Without it, the deterministic fallback runs. |
-| `GEMINI_MODEL` | auto-discovered | Preferred Gemini model; the app verifies availability and falls back safely. |
+| `GEMINI_MODEL` | auto-discovered | Preferred Gemini model; current text models are tried first, non-text models are skipped, and failures fall back safely. |
 | `GEMINI_TEMPERATURE` | `0.1` | Generation temperature. |
 | `GEMINI_MAX_OUTPUT_TOKENS` | `1200` | Maximum generated answer length. |
 | `HELPDESK_DATA_DIR` | `data/documents` | Directory containing the four PDFs. |
@@ -251,6 +252,10 @@ knows when to say no (10): 10.0
 total (50): 50.0
 ```
 
+With `GEMINI_API_KEY` set, `run_questions.py` uses live Gemini and any
+temporary API failure falls back to the deterministic composer. Without a key,
+it uses the deterministic fallback for every question.
+
 ### Programmatic API
 
 ```python
@@ -269,9 +274,11 @@ You can also use `from helpdesk.pipeline import ask`.
 python -m pytest -q
 ```
 
-Expected: `113 passed, 1 skipped`. The skipped test is the semantic-retrieval
+Expected: `115 passed, 1 skipped`. The skipped test is the semantic-retrieval
 test, which runs only when the embedding model is available and
-`HELPDESK_TEST_SEMANTIC=1` is set.
+`HELPDESK_TEST_SEMANTIC=1` is set. The suite is offline by default even when
+`.env` contains a live key; set `HELPDESK_TEST_LIVE_GEMINI=1` to opt in to live
+Gemini during tests.
 
 ### Evaluation
 
@@ -281,6 +288,9 @@ python eval/evaluate.py --no-semantic --deterministic
 
 # Full hybrid retrieval (downloads the embedding model on first use)
 python eval/evaluate.py --deterministic
+
+# Live Gemini generation when GEMINI_API_KEY is configured
+python eval/evaluate.py --no-semantic
 ```
 
 The evaluator reports independent answer accuracy, source accuracy, abstention
@@ -410,10 +420,14 @@ $ python ask.py "What is the phone number of the Dean (Academics)?"
 
 - **Only four supplied PDFs are used.** There is no web search and no external
   knowledge. If the documents do not contain the answer, the help desk declines.
-- **Gemini is optional at runtime.** A live key was not available during
-  development, so the measured evaluation uses the deterministic fallback. The
-  Gemini path is implemented, model-discovered, schema-constrained, and tested
-  with mocks; set `GEMINI_API_KEY` to exercise it live.
+- **Gemini is optional at runtime.** The measured evaluation above uses the
+  deterministic fallback so it is reproducible offline. The live Gemini path
+  was also verified with a local key: it discovered the models available to the
+  account, skipped retired and non-text models, returned grounded JSON with
+  citations, and scored **50.0 / 50** on the official sample. Free-tier rate
+  limits can cause temporary `429`/`503` responses; the generator rotates
+  through the remaining text models and then falls back to the extractive
+  composer.
 - **The deterministic fallback is extractive, not a second LLM.** It composes
   answers from retrieved sentences and performs arithmetic in Python. This makes
   evaluation reproducible and prevents the fallback from inventing facts.
@@ -510,9 +524,9 @@ pipeline, and re-index. For a much larger corpus, use a persistent vector store
 and a reranker; the validation and citation allow-list stay the same.
 
 **13. What are the main limitations?**
-Small evaluation sets, no live Gemini key during development, optional semantic
-model download, date inference limited to the patterns in the questions, and
-table arithmetic limited to the patterns in this pack.
+Small evaluation sets, optional live Gemini subject to free-tier rate limits,
+optional semantic model download, date inference limited to the patterns in the
+questions, and table arithmetic limited to the patterns in this pack.
 
 **14. How did you evaluate the system?**
 With the official unmodified `data/score.py` on the 10 supplied questions, plus
@@ -531,7 +545,8 @@ evidence. The evaluation set is used only for measurement, not for lookup.
 |---|---|
 | `No documents could be ingested` | The `data/documents` folder is missing or empty. Extract the supplied pack. |
 | Semantic model download is slow | Set `HELPDESK_USE_SEMANTIC=0` for lexical-only retrieval. |
-| Gemini answers are not used | `GEMINI_API_KEY` is unset or invalid; the fallback is running. |
+| Gemini answers are not used | `GEMINI_API_KEY` is unset or invalid, or a retired model name is pinned in `GEMINI_MODEL`; leave it unset for auto-discovery and check the warning log. |
+| Gemini returns `429` or `503` | Free-tier rate limit or temporary model demand; the generator tries other text models and falls back to the extractive composer. |
 | `python data/score.py` cannot find results | Run `run_questions.py` first and pass the same results path. |
 | Historical question returns the current rule | Include an explicit year, academic year, or ISO date in the question. |
 
